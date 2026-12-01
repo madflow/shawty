@@ -4,7 +4,11 @@ import type { HttpBindings, Http2Bindings } from "@hono/node-server";
 import { createAdminHandler } from "@repo/api/server";
 import type { LinkStore } from "@repo/api/server";
 import { Hono } from "hono";
+import { bearerAuth } from "hono/bearer-auth";
 import { bodyLimit } from "hono/body-limit";
+import { HTTPException } from "hono/http-exception";
+import { methodNotAllowed } from "hono/method-not-allowed";
+import { secureHeaders } from "hono/secure-headers";
 
 type Config = {
   publicOrigin: string;
@@ -15,6 +19,21 @@ type Config = {
 const digest = (value: string) => createHash("sha256").update(value).digest();
 const rpcPrefix = "/api/rpc";
 const rpcPath = `${rpcPrefix}/*`;
+const unauthorized = {
+  wwwAuthenticateHeader: "Bearer",
+  message: () =>
+    Response.json(
+      {
+        json: {
+          defined: true,
+          code: "UNAUTHORIZED",
+          status: 401,
+          message: "A valid API key is required.",
+        },
+      },
+      { status: 401 },
+    ),
+};
 
 export function createHttpServer({ publicOrigin, apiKeys, store, ready }: Config) {
   const hashes = apiKeys.map(digest);
@@ -24,48 +43,62 @@ export function createHttpServer({ publicOrigin, apiKeys, store, ready }: Config
     getPath: (_request, options) => options?.env?.incoming.url?.split("?", 1)[0] ?? "",
   });
 
-  app.use("*", async (c, next) => {
-    await next();
-    c.header("cache-control", "no-store");
-    c.header("x-content-type-options", "nosniff");
-    c.header("referrer-policy", "no-referrer");
-  });
+  app.use(
+    "*",
+    // Keep the existing header policy for the API and public redirects.
+    secureHeaders({
+      referrerPolicy: true,
+      xContentTypeOptions: true,
+      crossOriginResourcePolicy: false,
+      crossOriginOpenerPolicy: false,
+      originAgentCluster: false,
+      strictTransportSecurity: false,
+      xDnsPrefetchControl: false,
+      xDownloadOptions: false,
+      xFrameOptions: false,
+      xPermittedCrossDomainPolicies: false,
+      xXssProtection: false,
+    }),
+    async (c, next) => {
+      await next();
+      c.header("cache-control", "no-store");
+    },
+  );
   app.notFound((c) => c.json({ message: "Not found." }, 404));
-  app.onError((_error, c) => {
+  app.onError((error, c) => {
+    if (error instanceof HTTPException) return error.getResponse();
     console.error("HTTP request failed.");
     return c.json({ message: "Service unavailable." }, 503);
   });
 
-  app.use(rpcPath, async (c, next) => {
-    const origin = c.req.header("origin");
-    if (origin !== undefined && origin !== publicOrigin)
-      return c.json({ message: "Origin denied." }, 403);
-    const token = /^Bearer ([A-Za-z0-9_-]{32,128})$/i.exec(
-      c.req.header("authorization") ?? "",
-    )?.[1];
-    let authorized = 0;
-    if (token) {
-      const candidate = digest(token);
-      for (const hash of hashes) authorized |= Number(timingSafeEqual(candidate, hash));
-    }
-    if (!authorized) {
-      return c.json(
-        {
-          json: {
-            defined: true,
-            code: "UNAUTHORIZED",
-            status: 401,
-            message: "A valid API key is required.",
-          },
-        },
-        401,
-        { "www-authenticate": "Bearer", "content-type": "application/json" },
-      );
-    }
-    if (c.req.method !== "POST")
-      return c.json({ message: "Method not allowed." }, 405, { allow: "POST" });
-    await next();
-  });
+  app.use(
+    rpcPath,
+    async (c, next) => {
+      const origin = c.req.header("origin");
+      if (origin !== undefined && origin !== publicOrigin)
+        return c.json({ message: "Origin denied." }, 403);
+      await next();
+    },
+    bearerAuth({
+      noAuthenticationHeader: unauthorized,
+      invalidAuthenticationHeader: unauthorized,
+      invalidToken: unauthorized,
+      verifyToken: (token, c) => {
+        // Hono trims leading whitespace from the token; keep accepting exactly one separator space.
+        if (c.req.header("authorization")?.slice("Bearer ".length) !== token) return false;
+        if (!/^[A-Za-z0-9_-]{32,128}$/.test(token)) return false;
+        const candidate = digest(token);
+        let authorized = 0;
+        for (const hash of hashes) authorized |= Number(timingSafeEqual(candidate, hash));
+        return authorized === 1;
+      },
+    }),
+    methodNotAllowed({
+      app,
+      onMethodNotAllowed: (c, methods) =>
+        c.json({ message: "Method not allowed." }, 405, { allow: methods.join(", ") }),
+    }),
+  );
   app.post(
     rpcPath,
     bodyLimit({

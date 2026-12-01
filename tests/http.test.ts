@@ -71,11 +71,18 @@ describe("headless service", () => {
     await expect(createAdminClient(origin, "z".repeat(64)).links.list({})).rejects.toMatchObject({
       code: "UNAUTHORIZED",
     });
-    const foreign = await fetch(origin + "/api/rpc/links/list", {
-      method: "POST",
-      headers: { authorization: `Bearer ${key}`, origin: "https://other.example.com" },
-    });
-    expect(foreign.status).toBe(403);
+    for (const authorization of ["", `Bearer ${key}`]) {
+      const foreign = await fetch(origin + "/api/rpc/links/list", {
+        method: "POST",
+        headers: {
+          authorization,
+          origin: "https://other.example.com",
+          "content-type": "application/json",
+        },
+        body: '{"json":{}}',
+      });
+      expect(foreign.status).toBe(403);
+    }
     expect(store.list).not.toHaveBeenCalled();
     await expect(createAdminClient(origin, rotated).links.list({})).resolves.toEqual({
       links: [],
@@ -111,11 +118,22 @@ describe("headless service", () => {
     const anonymous = await fetch(base, { method: "POST" });
     expect(anonymous.status).toBe(401);
     expect(anonymous.headers.get("www-authenticate")).toBe("Bearer");
-    const headers = { authorization: `Bearer ${key}` };
-    for (const method of ["GET", "HEAD"]) {
-      const denied = await fetch(base + "/links/list", { method, headers });
-      expect(denied.status).toBe(405);
-      expect(denied.headers.get("allow")).toBe("POST");
+    for (const authorization of [`Basic ${key}`, `Bearer  ${key}`, `Bearer ${key}.`]) {
+      const denied = await fetch(base, { method: "POST", headers: { authorization } });
+      expect(denied.status).toBe(401);
+      expect(denied.headers.get("www-authenticate")).toBe("Bearer");
+      expect(denied.headers.get("cache-control")).toBe("no-store");
+      expect(denied.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(denied.headers.get("referrer-policy")).toBe("no-referrer");
+      expect(await denied.json()).toMatchObject({ json: { code: "UNAUTHORIZED", status: 401 } });
+    }
+    const headers = { authorization: `bEaReR ${key}` };
+    for (const url of [base, base + "/links/list"]) {
+      for (const method of ["GET", "HEAD"]) {
+        const denied = await fetch(url, { method, headers });
+        expect(denied.status).toBe(405);
+        expect(denied.headers.get("allow")).toBe("POST");
+      }
     }
     expect((await fetch(base, { method: "POST", headers })).status).toBe(404);
     expect(store.list).not.toHaveBeenCalled();

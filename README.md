@@ -39,7 +39,7 @@ Use `get` for one link and `list --all` for all pages. `--state` filters by the 
 
 ## API and redirects
 
-Admin operations are oRPC over HTTP POST at `/api/rpc/links/{create,list,get,update,delete}`. The [contract](packages/contracts/src/api.ts) defines request/response fields. Use `createAdminClient(origin, key)` from `@repo/api/client` in the workspace, or the oRPC JSON envelope directly:
+The web server uses Hono on Node.js. Admin operations are oRPC over HTTP POST at `/api/rpc/links/{create,list,get,update,delete}`. The [contract](packages/contracts/src/api.ts) defines request/response fields. Use `createAdminClient(origin, key)` from `@repo/api/client` in the workspace, or the oRPC JSON envelope directly:
 
 ```sh
 curl -fsS "$SHAWTY_SERVER/api/rpc/links/list" \

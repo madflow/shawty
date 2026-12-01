@@ -106,19 +106,52 @@ describe("headless service", () => {
     expect(store.update).not.toHaveBeenCalled();
   });
 
-  it("rejects oversized admin bodies and non-POST admin methods", async () => {
+  it("protects the RPC mount and rejects unsupported methods", async () => {
+    const base = origin + "/api/rpc";
+    const anonymous = await fetch(base, { method: "POST" });
+    expect(anonymous.status).toBe(401);
+    expect(anonymous.headers.get("www-authenticate")).toBe("Bearer");
+    const headers = { authorization: `Bearer ${key}` };
+    for (const method of ["GET", "HEAD"]) {
+      const denied = await fetch(base + "/links/list", { method, headers });
+      expect(denied.status).toBe(405);
+      expect(denied.headers.get("allow")).toBe("POST");
+    }
+    expect((await fetch(base, { method: "POST", headers })).status).toBe(404);
+    expect(store.list).not.toHaveBeenCalled();
+  });
+
+  it("limits both fixed-length and chunked admin request bodies", async () => {
     const url = origin + "/api/rpc/links/create";
     const headers = { authorization: `Bearer ${key}`, "content-type": "application/json" };
-    const get = await fetch(url, { headers });
-    expect(get.status).toBe(405);
-    expect(get.headers.get("allow")).toBe("POST");
-    const large = await fetch(url, {
-      headers,
-      method: "POST",
-      body: JSON.stringify({ json: { destination: "https://example.org/" + "a".repeat(17_000) } }),
+    const post = { headers, method: "POST" };
+    const oversized = JSON.stringify({
+      json: { destination: "https://example.org/" + "a".repeat(17_000) },
     });
-    expect(large.status).toBe(413);
+    const fixed = await fetch(url, { ...post, body: oversized });
+    expect(fixed.status).toBe(413);
+    const chunked = (value: string) => {
+      const init = {
+        ...post,
+        duplex: "half",
+        body: new ReadableStream<Uint8Array>({
+          start(controller) {
+            const encoder = new TextEncoder();
+            controller.enqueue(encoder.encode(value.slice(0, 100)));
+            controller.enqueue(encoder.encode(value.slice(100)));
+            controller.close();
+          },
+        }),
+      };
+      return fetch(url, init);
+    };
+    expect((await chunked(oversized)).status).toBe(413);
     expect(store.insert).not.toHaveBeenCalled();
+    const created = await chunked(JSON.stringify({ json: { destination: "https://example.org" } }));
+    expect(created.status).toBe(200);
+    expect(created.headers.get("cache-control")).toBe("no-store");
+    expect(created.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(created.headers.get("referrer-policy")).toBe("no-referrer");
   });
 
   it("creates, paginates, redirects, disables, updates and deletes a link", async () => {
@@ -145,7 +178,10 @@ describe("headless service", () => {
     expect(redirect.status).toBe(302);
     expect(redirect.headers.get("location")).toBe("https://example.org/?q=1");
     expect(redirect.headers.get("cache-control")).toBe("no-store");
-    expect((await fetch(origin + "/expired")).status).toBe(404);
+    expect(await redirect.text()).toBe("");
+    for (const path of ["/expired", "/%64emo", "/demo/"]) {
+      expect((await fetch(origin + path, { redirect: "manual" })).status).toBe(404);
+    }
 
     await links.update({ slug: "demo", patch: { enabled: false } });
     expect((await fetch(origin + "/demo")).status).toBe(404);

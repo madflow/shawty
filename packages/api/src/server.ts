@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
 import { implement, createRouterClient } from "@orpc/server";
-import { BodyLimitPlugin, RPCHandler } from "@orpc/server/node";
+import { RPCHandler } from "@orpc/server/fetch";
 import { contract } from "@repo/contracts/api";
 
 type StoredLink = {
@@ -91,7 +91,4 @@ const router = admin.router({
 });
 
 export const createAdminCaller = (context: Context) => createRouterClient(router, { context });
-export const createAdminHandler = () =>
-  new RPCHandler(router, {
-    plugins: [new BodyLimitPlugin({ maxBodySize: 16_384 })],
-  });
+export const createAdminHandler = () => new RPCHandler(router);

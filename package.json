@@ -1,0 +1,41 @@
+{
+  "name": "shawty-workspace",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/local.mjs dev",
+    "down": "node scripts/local.mjs down",
+    "db:migrate": "node scripts/local.mjs migrate",
+    "format:check": "oxfmt --check",
+    "format": "oxfmt",
+    "lint": "oxlint",
+    "typecheck": "turbo run typecheck && tsc --noEmit -p tsconfig.tests.json",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm knip",
+    "knip": "knip",
+    "test": "vitest run",
+    "test:integration": "bash scripts/release.sh integration",
+    "build": "turbo run build",
+    "cli:build": "turbo run build --filter=@repo/cli",
+    "cli:run": "node scripts/cli-run.mjs",
+    "cli:package": "pnpm cli:build && node scripts/stage.mjs @repo/cli .artifacts/cli",
+    "cli:image": "docker build -f packages/cli/Dockerfile -t shawty-cli:local .",
+    "release:build": "bash scripts/release.sh build",
+    "release:rehearse": "bash scripts/release.sh rehearse",
+    "release:verify": "node scripts/verify.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "knip": "6.49.0",
+    "oxfmt": "0.81.0",
+    "oxlint": "1.96.0",
+    "turbo": "2.11.13",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2",
+    "yaml": "2.9.0"
+  },
+  "engines": {
+    "node": "26.13.1",
+    "pnpm": "12.23.0"
+  },
+  "packageManager": "pnpm@12.23.0"
+}

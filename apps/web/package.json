@@ -1,0 +1,23 @@
+{
+  "name": "@repo/web",
+  "version": "0.1.0",
+  "private": true,
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "scripts": {
+    "build": "tsdown src/main.ts --no-dts",
+    "typecheck": "tsc --noEmit",
+    "dev": "node --conditions=source --import tsx --watch src/main.ts"
+  },
+  "dependencies": {
+    "@repo/api": "workspace:*",
+    "@repo/database": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "tsdown": "0.23.7",
+    "tsx": "4.22.0"
+  }
+}

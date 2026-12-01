@@ -1,0 +1,10 @@
+{
+  "ignorePatterns": [
+    "**/dist/**",
+    ".cache/**",
+    ".artifacts/**",
+    "**/drizzle/**",
+    "pnpm-lock.yaml",
+    ".agents/**"
+  ]
+}

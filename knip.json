@@ -1,0 +1,16 @@
+{
+  "workspaces": {
+    ".": {
+      "entry": ["scripts/*.mjs", "tests/*.test.ts"]
+    },
+    "packages/api": {
+      "entry": ["src/{client,server}.ts"]
+    },
+    "packages/database": {
+      "entry": ["src/{database,migrate}.ts"]
+    },
+    "packages/cli": {
+      "entry": ["src/cli.ts"]
+    }
+  }
+}

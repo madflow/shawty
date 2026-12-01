@@ -1,0 +1,31 @@
+{
+  "name": "@repo/database",
+  "version": "0.1.0",
+  "private": true,
+  "files": [
+    "dist",
+    "drizzle"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/database.ts",
+      "types": "./dist/database.d.mts",
+      "default": "./dist/database.mjs"
+    }
+  },
+  "scripts": {
+    "build": "tsdown src/database.ts src/migrate.ts --dts",
+    "typecheck": "tsc --noEmit",
+    "generate": "drizzle-kit generate"
+  },
+  "dependencies": {
+    "drizzle-orm": "0.45.4",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1",
+    "drizzle-kit": "0.31.11",
+    "tsdown": "0.23.7"
+  }
+}

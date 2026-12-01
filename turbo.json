@@ -1,0 +1,17 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "globalDependencies": ["tsconfig.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"],
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"]
+    },
+    "source": {
+      "dependsOn": ["^source"],
+      "outputs": []
+    },
+    "typecheck": {
+      "dependsOn": ["^source"]
+    }
+  }
+}

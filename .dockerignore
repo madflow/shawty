@@ -1,0 +1,9 @@
+.git
+.agents
+**/node_modules
+**/dist
+**/.turbo
+.cache
+.artifacts
+.env*
+**/.env*

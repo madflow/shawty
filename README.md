@@ -70,6 +70,14 @@ To rotate an API key, add the new value to the comma-separated `SHAWTY_API_KEYS`
 
 See [release and rollback](docs/agent-tasks/release.md) for gates and rollback decisions.
 
+## PostgreSQL schema
+
+For a fresh install in a dedicated schema, set `DATABASE_SCHEMA=shawty` in `.env.production` (or `.env.local` for local Compose). Outside Compose, set it to the same value for both the migration job and the web process. The migration job creates the schema if needed and keeps both `links` and `__drizzle_migrations` there. Use a migration role with `CREATE` on the database and ownership of the schema. If web uses a separate role, grant it `USAGE` on the schema and `SELECT`, `INSERT`, `UPDATE`, and `DELETE` on `links`.
+
+Use an unquoted-style identifier of up to 63 characters: start with a lowercase ASCII letter or underscore, then use lowercase ASCII letters, digits, or underscores. `public`, `drizzle`, `information_schema`, and names starting with `pg_` are reserved.
+
+Leave the setting unset or empty for existing installs that don't use it. That preserves the original table resolution (normally `public.links`) and Drizzle's journal in `drizzle`. Setting or changing the schema does **not** move existing links or migration history.
+
 ## Verification
 
 Run `make check`, `make test`, and `make build` separately. `make test-integration` builds and exercises the images through Caddy and isolated PostgreSQL, then removes only the test project. The starter's rendering, UI package, browser tooling, and account recipes were intentionally omitted for this headless service. Local rehearsal uses HTTP on loopback; verify DNS, public HTTPS, and certificate renewal on the actual VPS.

@@ -4,6 +4,7 @@ export function readConfig(env: NodeJS.ProcessEnv) {
   const values = z
     .object({
       DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+      DATABASE_SCHEMA: z.string().optional(),
       PUBLIC_ORIGIN: z
         .url()
         .transform((value) => new URL(value))

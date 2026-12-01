@@ -41,7 +41,12 @@ function config() {
   return env;
 }
 function compose(env, ...args) {
-  const childEnv = { ...process.env, DB_PORT: env.DB_PORT, DB_PASSWORD: env.DB_PASSWORD };
+  const childEnv = {
+    ...process.env,
+    DB_PORT: env.DB_PORT,
+    DB_PASSWORD: env.DB_PASSWORD,
+    DATABASE_SCHEMA: env.DATABASE_SCHEMA ?? "",
+  };
   delete childEnv.COMPOSE_PROFILES;
   run("docker", ["compose", "--env-file", file, "-f", "compose.yaml", "-p", project, ...args], {
     env: childEnv,
@@ -87,6 +92,7 @@ try {
           PORT: String(Number(env.PORT)),
           PUBLIC_ORIGIN: publicOrigin,
           DATABASE_URL: `postgresql://shawty_dev:${env.DB_PASSWORD}@127.0.0.1:${Number(env.DB_PORT)}/shawty_dev`,
+          DATABASE_SCHEMA: env.DATABASE_SCHEMA ?? "",
           SHAWTY_API_KEYS: env.SHAWTY_API_KEY,
         },
       });

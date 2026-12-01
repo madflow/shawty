@@ -4,7 +4,7 @@ import { createHttpServer } from "./http.js";
 
 async function start() {
   const config = readConfig(process.env);
-  const db = openDatabase(config.DATABASE_URL);
+  const db = openDatabase(config.DATABASE_URL, config.DATABASE_SCHEMA);
   const server = createHttpServer({
     publicOrigin: config.PUBLIC_ORIGIN,
     apiKeys: config.SHAWTY_API_KEYS,

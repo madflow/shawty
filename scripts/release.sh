@@ -41,6 +41,7 @@ rehearse() (
   export DB_PASSWORD="$(openssl rand -hex 32)"
   export SHAWTY_API_KEYS="$key" SHAWTY_API_KEY="$key"
   export PUBLIC_ORIGIN=http://127.0.0.1 CADDY_SITE=http://:80 INGRESS_IP=127.0.0.1 HTTP_PORT=0 HTTPS_PORT=0
+  export DATABASE_SCHEMA=shawty_test
   unset COMPOSE_PROFILES
   compose() { docker compose --env-file "$record" -p "$project" -f compose.prod.yaml "$@"; }
   trap 'compose down -v --remove-orphans' EXIT
@@ -53,8 +54,15 @@ rehearse() (
     echo 'Expected migration failure.' >&2; exit 1
   fi
   [[ -z "$(compose ps -q web)" ]]
+  # Apply the legacy migration first to ensure its journal cannot mask a new schema.
+  compose run --rm --no-deps -e DATABASE_SCHEMA= migrations
   compose run --rm --no-deps migrations
   compose run --rm --no-deps migrations
+  db_query() { compose exec -T db psql -v ON_ERROR_STOP=1 -U shawty -d shawty -Atc "$1"; }
+  local migrations
+  migrations=$(db_query 'select count(*) from drizzle.__drizzle_migrations')
+  [[ "$migrations" -gt 0 ]]
+  [[ "$(db_query 'select count(*) from shawty_test.__drizzle_migrations')" == "$migrations" ]]
   compose up -d --wait --wait-timeout 90 caddy
   local port caddy
   port=$(compose port caddy 80)
@@ -68,9 +76,9 @@ rehearse() (
   [[ "$(curl -fsSI "http://$port/demo" | tr -d '\r' | grep -i '^location:')" == 'Location: https://example.com/a?b=1' ]]
   [[ "$(curl -sS -o /dev/null -w '%{http_code}' "http://$port/sample")" == 404 ]]
   cli --json list --limit 1 --all | node -e 'const p=JSON.parse(require("node:fs").readFileSync(0)); if(p.links.length!==2)process.exit(1)'
-  [[ "$(compose exec -T db psql -U shawty -d shawty -Atc 'select min(uuid_extract_version(id)) from links')" == 7 ]]
-  if compose exec -T db psql -v ON_ERROR_STOP=1 -U shawty -d shawty \
-    -c "insert into links(id,slug,destination) values ('550e8400-e29b-41d4-a716-446655440000','wrong-id','https://example.com/')"; then
+  [[ "$(db_query 'select count(*) from public.links')" == 0 ]]
+  [[ "$(db_query 'select min(uuid_extract_version(id)) from shawty_test.links')" == 7 ]]
+  if db_query "insert into shawty_test.links(id,slug,destination) values ('550e8400-e29b-41d4-a716-446655440000','wrong-id','https://example.com/')"; then
     echo 'Expected explicit UUIDv4 rejection.' >&2; exit 1
   fi
   cli disable demo

@@ -1,9 +1,12 @@
 import { and, asc, eq, gt, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
-import { links } from "./schema.js";
+import { readDatabaseSchema } from "./database-schema.js";
+import { links as defaultLinks, linksInSchema } from "./schema.js";
 
-export function openDatabase(connectionString: string) {
+export function openDatabase(connectionString: string, databaseSchema?: string) {
+  const schema = readDatabaseSchema(databaseSchema);
+  const links = schema ? linksInSchema(schema) : defaultLinks;
   const pool = new pg.Pool({
     connectionString,
     max: 10,

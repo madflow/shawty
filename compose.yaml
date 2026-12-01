@@ -23,6 +23,7 @@ services:
       dockerfile: packages/database/Dockerfile
     environment:
       DATABASE_URL: postgresql://shawty_dev:${DB_PASSWORD:?Run make init first}@db:5432/shawty_dev
+      DATABASE_SCHEMA: ${DATABASE_SCHEMA:-}
     restart: "no"
 volumes:
   dev-db:

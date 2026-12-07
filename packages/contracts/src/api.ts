@@ -3,7 +3,7 @@ import { z } from "zod";
 
 export const slug = z
   .string()
-  .regex(/^[a-z0-9][a-z0-9_-]{0,62}$/)
+  .regex(/^[A-Za-z0-9_-]{1,255}$/)
   .refine((value) => !["api", "healthz", "readyz"].includes(value), "Reserved slug");
 const destination = z
   .string()

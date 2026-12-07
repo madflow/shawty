@@ -3,6 +3,7 @@ import { createAdaptorServer } from "@hono/node-server";
 import type { HttpBindings, Http2Bindings } from "@hono/node-server";
 import { createAdminHandler } from "@repo/api/server";
 import type { LinkStore } from "@repo/api/server";
+import { slug as slugSchema } from "@repo/contracts/api";
 import { Hono } from "hono";
 import { bearerAuth } from "hono/bearer-auth";
 import { bodyLimit } from "hono/body-limit";
@@ -127,7 +128,8 @@ export function createHttpServer({ publicOrigin, apiKeys, store, ready }: Config
 
   app.all("/:slug", async (c) => {
     const slug = c.req.path.slice(1);
-    if (!/^[a-z0-9][a-z0-9_-]{0,62}$/.test(slug) || slug === "api") return c.notFound();
+    if (slug !== "healthz" && slug !== "readyz" && !slugSchema.safeParse(slug).success)
+      return c.notFound();
     if (c.req.method !== "GET" && c.req.method !== "HEAD")
       return c.json({ message: "Method not allowed." }, 405, { allow: "GET, HEAD" });
     if (slug === "healthz") return c.json({ message: "OK" });

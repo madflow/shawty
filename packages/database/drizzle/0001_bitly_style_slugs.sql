@@ -1,0 +1,2 @@
+ALTER TABLE "links" DROP CONSTRAINT "links_slug_valid";--> statement-breakpoint
+ALTER TABLE "links" ADD CONSTRAINT "links_slug_valid" CHECK ("links"."slug" COLLATE "C" ~ '^[A-Za-z0-9_-]{1,255}$' AND "links"."slug" NOT IN ('api', 'healthz', 'readyz'));

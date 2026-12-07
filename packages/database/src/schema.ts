@@ -32,7 +32,7 @@ function defineLinks<TSchema extends string | undefined>(table: PgTableFn<TSchem
       check("links_id_uuidv7", sql`uuid_extract_version(${table.id}) IS NOT DISTINCT FROM 7`),
       check(
         "links_slug_valid",
-        sql`${table.slug} COLLATE "C" ~ '^[a-z0-9][a-z0-9_-]{0,62}$' AND ${table.slug} NOT IN ('api', 'healthz', 'readyz')`,
+        sql`${table.slug} COLLATE "C" ~ '^[A-Za-z0-9_-]{1,255}$' AND ${table.slug} NOT IN ('api', 'healthz', 'readyz')`,
       ),
     ],
   );

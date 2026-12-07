@@ -72,10 +72,20 @@ rehearse() (
   cli --help | grep -q 'Usage: shawty'
   cli --version | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$'
   [[ "$(cli create 'https://example.com/a?b=1' --slug demo)" == 'http://127.0.0.1/demo' ]]
+  local long_slug
+  long_slug=$(node -p '"-A" + "0".repeat(253)')
+  [[ "$(cli create https://example.com/upper --slug Demo)" == 'http://127.0.0.1/Demo' ]]
+  [[ "$(cli create https://example.com/long --slug="$long_slug")" == "http://127.0.0.1/$long_slug" ]]
+  cli get -- "$long_slug" >/dev/null
+  [[ "$(curl -fsSI "http://$port/Demo" | tr -d '\r' | grep -i '^location:')" == 'Location: https://example.com/upper' ]]
+  [[ "$(curl -fsSI "http://$port/$long_slug" | tr -d '\r' | grep -i '^location:')" == 'Location: https://example.com/long' ]]
+  if db_query "insert into shawty_test.links(slug,destination) values ('${long_slug}0','https://example.com/')"; then
+    echo 'Expected rejection of a 256-character slug.' >&2; exit 1
+  fi
   cli create https://example.com/other --slug sample --expires-at 2000-01-01T00:00:00Z
   [[ "$(curl -fsSI "http://$port/demo" | tr -d '\r' | grep -i '^location:')" == 'Location: https://example.com/a?b=1' ]]
   [[ "$(curl -sS -o /dev/null -w '%{http_code}' "http://$port/sample")" == 404 ]]
-  cli --json list --limit 1 --all | node -e 'const p=JSON.parse(require("node:fs").readFileSync(0)); if(p.links.length!==2)process.exit(1)'
+  cli --json list --limit 1 --all | node -e 'const p=JSON.parse(require("node:fs").readFileSync(0)); if(p.links.length!==4)process.exit(1)'
   [[ "$(db_query 'select count(*) from public.links')" == 0 ]]
   [[ "$(db_query 'select min(uuid_extract_version(id)) from shawty_test.links')" == 7 ]]
   if db_query "insert into shawty_test.links(id,slug,destination) values ('550e8400-e29b-41d4-a716-446655440000','wrong-id','https://example.com/')"; then

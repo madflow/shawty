@@ -24,7 +24,7 @@ function memoryStore() {
     get: vi.fn<LinkStore["get"]>(async (slug) => links.get(slug)),
     list: vi.fn<LinkStore["list"]>(async (opts) =>
       [...links.values()]
-        .sort((a, b) => a.slug.localeCompare(b.slug))
+        .sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0))
         .filter(
           (row) =>
             (!opts.after || row.slug > opts.after) &&
@@ -102,9 +102,11 @@ describe("headless service", () => {
     ]) {
       await expect(links.create({ destination })).rejects.toMatchObject({ code: "BAD_REQUEST" });
     }
-    await expect(
-      links.create({ destination: "https://example.org", slug: "readyz" }),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    for (const slug of ["", "api", "healthz", "readyz", "a".repeat(256), "für", "a/b", "a.b"]) {
+      await expect(
+        links.create({ destination: "https://example.org", slug }),
+      ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    }
     await expect(links.list({ limit: 101 })).rejects.toMatchObject({ code: "BAD_REQUEST" });
     await expect(links.update({ slug: "valid", patch: {} })).rejects.toMatchObject({
       code: "BAD_REQUEST",
@@ -213,6 +215,33 @@ describe("headless service", () => {
     );
     await links.delete({ slug: "demo" });
     await expect(links.get({ slug: "demo" })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("redirects case-sensitive slugs with up to 255 URL-safe ASCII characters", async () => {
+    const { links } = createAdminClient(origin, key);
+    const longSlug = "-A" + "_0x".repeat(84) + "Z";
+    const cases = [
+      { slug: "Demo", destination: "https://example.org/upper" },
+      { slug: "demo", destination: "https://example.org/lower" },
+      { slug: "_", destination: "https://example.org/underscore" },
+      { slug: longSlug, destination: "https://example.org/long" },
+    ];
+    expect(longSlug).toHaveLength(255);
+    for (const input of cases) {
+      expect((await links.create(input)).shortUrl).toBe(publicOrigin + "/" + input.slug);
+      const response = await fetch(origin + "/" + input.slug, { redirect: "manual" });
+      expect(response.status).toBe(302);
+      expect(response.headers.get("location")).toBe(input.destination);
+    }
+    const { nextCursor } = await links.list({ limit: 2 });
+    expect(nextCursor).toBe("Demo");
+    expect((await links.list({ after: "Demo" })).links.map(({ slug }) => slug)).toEqual([
+      "_",
+      "demo",
+    ]);
+    for (const path of ["/DEMO", "/%44emo", "/" + longSlug + "Z"]) {
+      expect((await fetch(origin + path, { redirect: "manual" })).status).toBe(404);
+    }
   });
 
   it("keeps internal failures private and separates readiness from liveness", async () => {

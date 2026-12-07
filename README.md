@@ -35,7 +35,7 @@ The checkout runner uses local configuration unless you select a server explicit
 
 Copy the whole portable folder (including `node_modules`) to run it with pinned Node; no pnpm or checkout is needed. It has no native runtime dependencies. For Docker remote commands, pass `-e SHAWTY_SERVER -e SHAWTY_API_KEY` before the image name. Containers have their own loopback interface; it isn't the host's loopback.
 
-Use `get` for one link and `list --all` for all pages. `--state` filters by the enabled flag, not expiration. Set expiry with `--expires-at` (ISO timestamp with a timezone) or remove it with `update --clear-expiry`. Use `--json` for scripting; diagnostics go to stderr and failures exit nonzero.
+Use `get` for one link and `list --all` for all pages. For a slug beginning with `-`, use `--slug=-promo` during creation and `get -- -promo` for lookup. `--state` filters by the enabled flag, not expiration. Set expiry with `--expires-at` (ISO timestamp with a timezone) or remove it with `update --clear-expiry`. Use `--json` for scripting; diagnostics go to stderr and failures exit nonzero.
 
 ## API and redirects
 
@@ -47,7 +47,7 @@ curl -fsS "$SHAWTY_SERVER/api/rpc/links/list" \
   -H 'Content-Type: application/json' --data '{"json":{"limit":5}}'
 ```
 
-Use the returned `nextCursor` as `after`. All valid keys can administer all links. Public `GET` and `HEAD` to `/<slug>` return a non-cacheable **302** to the stored HTTP(S) URL. Incoming query params are not appended. Missing, disabled, and expired links return **404**. Slugs are immutable while a link exists, lowercase, and unique; a deleted slug can be used again.
+Use the returned `nextCursor` as `after`. All valid keys can administer all links. Public `GET` and `HEAD` to `/<slug>` return a non-cacheable **302** to the stored HTTP(S) URL. Incoming query params are not appended. Missing, disabled, and expired links return **404**. Custom slugs are 1–255 characters from `A–Z`, `a–z`, `0–9`, `-`, and `_`. They are case-sensitive (`Demo` and `demo` are distinct), unique, and immutable while a link exists. `api`, `healthz`, and `readyz` are reserved. A deleted slug can be used again.
 
 ## VPS deployment
 

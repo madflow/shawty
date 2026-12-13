@@ -1,61 +1,42 @@
 # Shawty
 
-A headless URL shortener: public redirects, a private-by-key admin API, and a CLI. No accounts, sessions, signup, landing page, or admin UI.
+Shawty is a self-hosted, headless URL shortener with no accounts or admin UI.
 
-## Local development
+- Generate a short link or choose a custom slug like `/guide`.
+- Change the destination, set an expiry, or disable a link without changing its URL.
+- Share public redirects and manage links with an API key over HTTP or through the CLI.
 
-Install Node **26.13.1**, pnpm **12.23.0**, Make, and Docker with the Compose plugin and a running daemon. The first setup needs access to npm and the container registry. Release rehearsal also uses Bash, curl, and OpenSSL.
+## Self-host with Docker Compose
 
-```sh
-make init && make dev
-```
+On a Linux VPS, install Git, Docker Engine with Compose, Node.js **26.13.1**, pnpm **12.23.0**, Bash, curl, and OpenSSL. Run the commands from the root of a fresh Git checkout.
 
-The service listens at `http://127.0.0.1:8787`; `/readyz` checks the database, and `/` intentionally returns 404. Daily, run `make dev`. Use Ctrl-C to stop the server, then `make down` to stop PostgreSQL without deleting its volume.
+Point your domain at the VPS and open TCP ports **80** and **443**. Caddy handles HTTPS. Replace `s.example.com` below with your domain.
 
-`make init` generates a mode-0600 `.env.local` once, starts PostgreSQL on loopback port 55432, and runs an explicit migration job. Change the local ports in that file if needed. `make dev` doesn't install dependencies or migrate; use `make db-migrate` for pending local migrations. Local commands reject `DATABASE_URL` overrides. The pnpm store, release outputs, and local configuration are checkout-local and ignored. Dependency-provided skills (including tsdown's pending skill) are not required or approved.
-
-## CLI
+### 1. Build and test the images
 
 ```sh
-make cli-run ARGS='create https://example.com/guide --slug guide'
-make cli-run ARGS='--json list --limit 10'
-make cli-run ARGS='update guide --url https://example.com/new'
-make cli-run ARGS='disable guide'
-make cli-run ARGS='enable guide'
-make cli-run ARGS='delete guide --yes'
+pnpm release:build && pnpm release:rehearse
 ```
 
-The checkout runner uses local configuration unless you select a server explicitly. For remote use, provide `SHAWTY_SERVER` and `SHAWTY_API_KEY` through your environment or secret manager. `--server` overrides `SHAWTY_SERVER`. The CLI sends keys only to HTTPS origins or local loopback HTTP, and never follows admin API redirects.
+The rehearsal tests the images in an isolated Compose project. Continue only if it passes.
 
-| Mode            | Command                                                                                   |
-| --------------- | ----------------------------------------------------------------------------------------- |
-| Checkout        | `pnpm run cli:run --help` or `make cli-build` then `node packages/cli/dist/cli.js --help` |
-| Portable folder | `make cli-package` then `node .artifacts/cli/dist/cli.js --help`                          |
-| Docker          | `make cli-image` then `docker run --rm shawty-cli:local --help`                           |
-
-Copy the whole portable folder (including `node_modules`) to run it with pinned Node; no pnpm or checkout is needed. It has no native runtime dependencies. For Docker remote commands, pass `-e SHAWTY_SERVER -e SHAWTY_API_KEY` before the image name. Containers have their own loopback interface; it isn't the host's loopback.
-
-Use `get` for one link and `list --all` for all pages. For a slug beginning with `-`, use `--slug=-promo` during creation and `get -- -promo` for lookup. `--state` filters by the enabled flag, not expiration. Set expiry with `--expires-at` (ISO timestamp with a timezone) or remove it with `update --clear-expiry`. Use `--json` for scripting; diagnostics go to stderr and failures exit nonzero.
-
-## API and redirects
-
-The web server uses Hono on Node.js. Admin operations are oRPC over HTTP POST at `/api/rpc/links/{create,list,get,update,delete}`. The [contract](packages/contracts/src/api.ts) defines request/response fields. Use `createAdminClient(origin, key)` from `@repo/api/client` in the workspace, or the oRPC JSON envelope directly:
+### 2. Configure the server
 
 ```sh
-curl -fsS "$SHAWTY_SERVER/api/rpc/links/list" \
-  -H "Authorization: Bearer $SHAWTY_API_KEY" \
-  -H 'Content-Type: application/json' --data '{"json":{"limit":5}}'
+cp .env.production.example .env.production
+chmod 600 .env.production
+grep -E '^(WEB_IMAGE|MIGRATION_IMAGE)=' .artifacts/release.env
 ```
 
-Use the returned `nextCursor` as `after`. All valid keys can administer all links. Public `GET` and `HEAD` to `/<slug>` return a non-cacheable **302** to the stored HTTP(S) URL. Incoming query params are not appended. Missing, disabled, and expired links return **404**. Custom slugs are 1–255 characters from `A–Z`, `a–z`, `0–9`, `-`, and `_`. They are case-sensitive (`Demo` and `demo` are distinct), unique, and immutable while a link exists. `api`, `healthz`, and `readyz` are reserved. A deleted slug can be used again.
+Edit `.env.production`:
 
-## VPS deployment
+- Set `CADDY_SITE=s.example.com` and `PUBLIC_ORIGIN=https://s.example.com`.
+- Copy the two image lines printed above over the empty `WEB_IMAGE` and `MIGRATION_IMAGE` entries.
+- Run `openssl rand -hex 32` separately for each of `POSTGRES_PASSWORD`, `DB_PASSWORD`, and `SHAWTY_API_KEYS`. Use a different value for each.
 
-1. Set up Docker Engine and Compose on a supported Linux server. Point the short-link hostname at the VPS, allow inbound TCP **80/443**, and keep the system clock in sync. Only Caddy publishes ports; it obtains and renews HTTPS certificates.
-2. Build once with `pnpm release:build` and rehearse those images with `pnpm release:rehearse`. Load the same image artifacts for the VPS architecture or reference the approved registry images by digest. Do not rebuild after approval. Keep the matching Compose file and `deploy/` files with the release.
-3. Copy `.env.production.example` to `.env.production`, set permissions to 0600, and fill every value. Set `CADDY_SITE` to the hostname and `PUBLIC_ORIGIN` to its HTTPS origin. Generate independent secrets using `openssl rand -hex 32`; use hex for database passwords because the connection URL is interpolated. Set `WEB_IMAGE` and `MIGRATION_IMAGE` to the approved references.
+### 3. Start Shawty
 
-After confirming the target and taking a backup or recovery point for an existing database, run:
+Compose doesn't run migrations automatically. Start PostgreSQL, migrate, then start the rest only if both steps succeed:
 
 ```sh
 dc() { docker compose --env-file .env.production -f compose.prod.yaml "$@"; }
@@ -64,20 +45,87 @@ dc up -d --wait db &&
   dc up -d --wait
 ```
 
-Then run `node scripts/verify.mjs https://s.example.com` and an authenticated CLI `list`. If a migration fails, stop and investigate; do not start the new app. Compose startup does not apply migrations. The stock PostgreSQL image creates the non-superuser `shawty` database owner on first initialization. Editing the environment file does not reset a persisted database password.
+```sh
+export SHAWTY_SERVER=https://s.example.com
+curl -fsS -o /dev/null -w '%{http_code}\n' "$SHAWTY_SERVER/readyz"
+```
 
-To rotate an API key, add the new value to the comma-separated `SHAWTY_API_KEYS` (no spaces), recreate `web`, update clients, and then remove the old value and recreate `web` again. Never commit keys, and avoid passing them as CLI arguments. Caddy cert state and PostgreSQL data are stored on named volumes; don't use `down -v` on production.
+Expect **200** from `/readyz`. The root `/` returns **404** because there's no landing page. See [Self-hosting](docs/self-hosting.md) for upgrades and backups.
 
-See [release and rollback](docs/agent-tasks/release.md) for gates and rollback decisions.
+## Create your first link
 
-## PostgreSQL schema
+In the same Bash session, run `read -rsp 'API key: ' SHAWTY_API_KEY; echo` and paste one key from `SHAWTY_API_KEYS` at the hidden prompt.
 
-For a fresh install in a dedicated schema, set `DATABASE_SCHEMA=shawty` in `.env.production` (or `.env.local` for local Compose). Outside Compose, set it to the same value for both the migration job and the web process. The migration job creates the schema if needed and keeps both `links` and `__drizzle_migrations` there. Use a migration role with `CREATE` on the database and ownership of the schema. If web uses a separate role, grant it `USAGE` on the schema and `SELECT`, `INSERT`, `UPDATE`, and `DELETE` on `links`.
+```sh
+export SHAWTY_API_KEY
+curl -fsS "$SHAWTY_SERVER/api/rpc/links/create" \
+  -H "Authorization: Bearer $SHAWTY_API_KEY" \
+  -H 'Content-Type: application/json' \
+  --data '{"json":{"slug":"guide","destination":"https://example.com/guide"}}'
+```
 
-Use an unquoted-style identifier of up to 63 characters: start with a lowercase ASCII letter or underscore, then use lowercase ASCII letters, digits, or underscores. `public`, `drizzle`, `information_schema`, and names starting with `pg_` are reserved.
+The response contains `json.shortUrl`: `https://s.example.com/guide`. Check the public redirect without an API key:
 
-Leave the setting unset or empty for existing installs that don't use it. That preserves the original table resolution (normally `public.links`) and Drizzle's journal in `drizzle`. Setting or changing the schema does **not** move existing links or migration history.
+```sh
+curl -I "$SHAWTY_SERVER/guide"
+# Expect 302 and Location: https://example.com/guide
+```
 
-## Verification
+## API at a glance
 
-Run `make check`, `make test`, and `make build` separately. `make test-integration` builds and exercises the images through Caddy and isolated PostgreSQL, then removes only the test project. The starter's rendering, UI package, browser tooling, and account recipes were intentionally omitted for this headless service. Local rehearsal uses HTTP on loopback; verify DNS, public HTTPS, and certificate renewal on the actual VPS.
+Public `GET` and `HEAD` requests to `/<slug>` return **302** for an active link or **404** if it's missing, disabled, or expired.
+
+For admin requests, `POST` to `/api/rpc/links/{operation}` with `Authorization: Bearer <key>` and `Content-Type: application/json`. oRPC wraps inputs and successful results in a `json` field. The table shows what's **inside** that field.
+
+| Operation | Example input                                 | Result                            |
+| --------- | --------------------------------------------- | --------------------------------- |
+| `create`  | `{"destination":"https://example.com/guide"}` | New link with a generated slug    |
+| `list`    | `{"limit":10,"enabled":true}`                 | `links` and `nextCursor`          |
+| `get`     | `{"slug":"guide"}`                            | Link details                      |
+| `update`  | `{"slug":"guide","patch":{"enabled":false}}`  | Updated link                      |
+| `delete`  | `{"slug":"guide"}`                            | `{"slug":"guide","deleted":true}` |
+
+- **Create:** `slug` and `expiresAt` are optional. Use an ISO 8601 timestamp with a time zone for expiry.
+- **List:** `limit`, `enabled`, and `after` are optional. Pass `nextCursor` as `after` until it's `null`.
+- **Update:** include at least one of `destination`, `enabled`, or `expiresAt` in `patch`. Set `expiresAt` to `null` to remove expiry.
+
+See the [API contract](packages/contracts/src/api.ts) for all fields and validation rules.
+
+## CLI
+
+With Make installed, run these from the checkout using the exported `SHAWTY_SERVER` and `SHAWTY_API_KEY` above:
+
+```sh
+pnpm install --frozen-lockfile
+make cli-run ARGS='get guide'
+make cli-run ARGS='--json list --limit 10'
+make cli-run ARGS='update guide --url https://example.com/new'
+```
+
+For local development, the runner reads `.env.local` automatically. See [CLI usage and packaging](docs/cli.md) for more examples.
+
+## Local development
+
+Use Node.js **26.13.1**, pnpm **12.23.0**, Make, curl, and a running Docker daemon with Compose. Leave `DATABASE_URL` unset.
+
+```sh
+make init  # Once: install dependencies, create .env.local, start PostgreSQL, and migrate
+make dev   # Daily: start the local server
+```
+
+In another terminal at the checkout root, check readiness and try the local CLI:
+
+```sh
+unset SHAWTY_SERVER SHAWTY_API_KEY
+curl -fsS http://127.0.0.1:8787/readyz
+make cli-run ARGS='list'
+```
+
+| Command                 | Purpose                                                                         |
+| ----------------------- | ------------------------------------------------------------------------------- |
+| `make down`             | Stop local PostgreSQL without deleting data (stop the server with Ctrl-C first) |
+| `make db-migrate`       | Apply pending local migrations                                                  |
+| `make check`            | Run static checks                                                               |
+| `make test`             | Run unit and HTTP tests                                                         |
+| `make build`            | Build the service, migrations, and CLI                                          |
+| `make test-integration` | Build and test the images with Caddy and isolated PostgreSQL                    |

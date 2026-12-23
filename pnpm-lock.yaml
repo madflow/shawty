@@ -241,8 +241,8 @@ importers:
   packages/api:
     dependencies:
       '@orpc/client':
-        specifier: 1.17.3
-        version: 1.17.3
+        specifier: 1.17.4
+        version: 1.17.4
       '@orpc/contract':
         specifier: 1.17.4
         version: 1.17.4
@@ -263,8 +263,8 @@ importers:
         specifier: 15.1.0
         version: 15.1.0(commander@15.1.0)
       '@orpc/client':
-        specifier: 1.17.3
-        version: 1.17.3
+        specifier: 1.17.4
+        version: 1.17.4
       '@repo/api':
         specifier: workspace:*
         version: link:../api

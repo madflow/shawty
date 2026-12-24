@@ -1,4 +1,4 @@
-FROM node:26.13.1-bookworm-slim@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9 AS base
+FROM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS base
 WORKDIR /workspace
 ENV TURBO_TELEMETRY_DISABLED=1
 RUN npm install --global pnpm@12.23.0
@@ -16,7 +16,7 @@ COPY tsconfig.json turbo.json ./
 COPY scripts/stage.mjs scripts/stage.mjs
 RUN pnpm exec turbo run build --filter=@repo/cli && node scripts/stage.mjs @repo/cli .artifacts/runtime
 
-FROM node:26.13.1-bookworm-slim@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9 AS runtime
+FROM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build --chown=node:node /workspace/.artifacts/runtime/ ./

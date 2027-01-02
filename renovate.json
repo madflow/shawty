@@ -13,6 +13,11 @@
     {
       "automerge": false,
       "matchPackageNames": ["*"]
+    },
+    {
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["postgres"],
+      "enabled": false
     }
   ],
   "prConcurrentLimit": 3,
